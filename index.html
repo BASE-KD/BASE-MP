@@ -1,0 +1,68 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>BASE Mobile Phase Calculator</title>
+<meta name="theme-color" content="#0084D1"><meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root{color-scheme:light dark;--bg:#f3f7fa;--card:#fff;--ink:#0d2233;--mut:#5b6b78;--line:#d3dee6;--blue:#0084D1;--in:#e8f5fd;--bad:#b3261e}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1a23;--card:#172530;--ink:#e8f1f7;--mut:#9db0be;--line:#2c4050;--in:#10324a;--bad:#ff8a80}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,"Noto Sans Thai",sans-serif;padding-bottom:env(safe-area-inset-bottom)}
+header{background:var(--blue);color:#fff;padding:calc(12px + env(safe-area-inset-top)) 16px 12px}h1{font-size:19px;margin:0}header small{display:block}
+main{max-width:900px;margin:auto;padding:12px}nav{display:flex;gap:8px;margin-bottom:12px}
+button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:10px 14px;cursor:pointer}
+nav button{flex:1}nav button.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}h2{font-size:16px;margin:0 0 8px}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}label{font-size:13px;color:var(--mut);display:block}
+input{width:100%;font:inherit;padding:9px;border:1px solid var(--line);border-radius:6px;background:var(--in);color:var(--ink)}
+.res{font-size:18px;margin-top:10px}.res b{color:var(--blue);font-size:26px}.err{color:var(--bad);font-weight:600}.mut{color:var(--mut);font-size:13px}
+table{width:100%;border-collapse:collapse}td,th{padding:6px;border-bottom:1px solid var(--line);text-align:right}td:first-child,th:first-child{text-align:left}
+.scroll{overflow-x:auto}.gp th,.gp td{padding:3px 2px;text-align:center;font-size:13px}.gp input{padding:8px 2px;text-align:center;min-width:38px}.gp input::-webkit-inner-spin-button{display:none}.gp input{appearance:textfield}.gp td:last-child{min-width:30px;font-weight:600}
+@media print{nav,button{display:none}body{background:#fff}}
+</style></head><body>
+<header><h1>BASE Mobile Phase Calculator</h1><small>Practical Analytical Chemistry. Get better. Get BASE.</small></header>
+<main><nav><button data-t="iso">Isocratic</button><button data-t="gra">Gradient</button></nav><div id="app"></div>
+<p class="mut">ข้อมูลเก็บในเครื่องนี้เท่านั้น ตรวจผลเทียบกับ method ก่อนใช้งานจริง</p><button id="reset">ล้างข้อมูลทั้งหมด</button></main>
+<script>
+const KEY='base-mp-v1',num=v=>v===''||v==null?0:+v,f=(v,d=1)=>v.toFixed(d);
+const up=(v,s)=>v<=0?0:s>0?Math.ceil(v/s-1e-9)*s:v;
+const row=n=>({name:n,flow:'',si:'',st:'',ui:'',ut:'',eq:''}),pt=()=>({t:'',flow:'',a:'',b:'',c:''});
+const fresh=()=>({tab:'iso',iso:{buf:0,rnd:1,rows:['Assay','CU','Disso','Related'].map(row),mix:{v:'',a:'',b:'',c:'',d:''}},gra:{inj:1,buf:0,et:'',purge:'',rnd:1,pts:[pt(),pt()]}});
+let S=fresh();try{S=JSON.parse(localStorage.getItem(KEY))||S}catch(e){}
+function isoCalc(s){return s.rows.map(r=>{const vals=[r.flow,r.si,r.st,r.ui,r.ut,r.eq];if(vals.every(v=>v===''))return null;
+ if(vals.some(v=>num(v)<0))return{err:'ค่าติดลบไม่ได้'};
+ if(!(num(r.flow)>0))return{err:'กรอก Flow rate'};
+ if((r.si===''!=(r.st===''))||(r.ui===''!=(r.ut==='')))return{err:'กรอกจำนวนฉีดและ run time ให้ครบคู่'};
+ const exact=r.flow*(num(r.si)*num(r.st)+num(r.ui)*num(r.ut))+num(r.eq);return{exact,prep:up(exact*(1+num(s.buf)/100),num(s.rnd))}})}
+function graCalc(g){const p=g.pts,run=[0,0,0,0];let n=0;
+ for(let i=0;i<p.length;i++){const x=p[i],at='แถว '+(i+1)+': ';if([x.t,x.flow,x.a,x.b,x.c].every(v=>v===''))continue;
+  if(i!==n)return{err:at+'มีแถวว่างด้านบน'};n++;
+  if(x.t===''||x.flow==='')return{err:at+'กรอก Time และ Flow'};
+  const pc=[num(x.a),num(x.b),num(x.c)];pc.push(Math.round((100-pc[0]-pc[1]-pc[2])*100)/100);x.p=pc;
+  if([num(x.t),num(x.flow),...pc].some(v=>v<0))return{err:at+'ค่าติดลบ หรือ % รวมเกิน 100'};
+  if(i){const q=p[i-1],dt=x.t-q.t;if(dt<0)return{err:at+'เวลาย้อนกลับ'};pc.forEach((v,k)=>run[k]+=dt*(num(x.flow)+num(q.flow))/2*(v+q.p[k])/200)}}
+ if(n<2)return{err:'กรอกอย่างน้อย 2 จุดเวลา'};if(!(num(g.inj)>0))return{err:'กรอกจำนวน Injections'};if(num(g.buf)<0||num(g.et)<0||num(g.purge)<0)return{err:'ค่าติดลบไม่ได้'};
+ const sol=run.map((r,k)=>{const extra=r>0?num(g.et)*num(p[0].flow)*p[0].p[k]/100+num(g.purge):0,exact=r*g.inj+extra;return{run:r,exact,prep:up(exact*(1+num(g.buf)/100),num(g.rnd))}});return{sol}}
+const inp=(path,label,type='number')=>`<div><label>${label}<input data-p="${path}" type="${type}" ${type==='number'?'inputmode="decimal" step="any" min="0"':''}></label></div>`;
+const get=p=>p.split('.').reduce((o,k)=>o[k],S);
+function render(){let h='';
+ if(S.tab==='iso'){h=`<section><div class="g">${inp('iso.buf','Safety buffer (%)')}${inp('iso.rnd','ปัดขึ้นทีละ (mL)')}</div></section>`;
+  S.iso.rows.forEach((r,i)=>{const p='iso.rows.'+i+'.';h+=`<section><div class="g">${inp(p+'name','Method / Test','text')}${inp(p+'flow','Flow (mL/min)')}${inp(p+'si','Std จำนวนฉีด')}${inp(p+'st','Std run time (min)')}${inp(p+'ui','Sample จำนวนฉีด')}${inp(p+'ut','Sample run time (min)')}${inp(p+'eq','Equil./Blank (mL)')}</div><div class="res" id="r${i}"></div></section>`});
+  h+=`<p><button id="add">เพิ่ม method</button></p><section id="tot"></section><section><h2>ตัวช่วยผสมตามสัดส่วน (v/v)</h2><div class="g">${inp('iso.mix.v','ปริมาตรรวม (mL)')}${['a','b','c','d'].map(k=>inp('iso.mix.'+k,'% '+k.toUpperCase())).join('')}</div><div class="res" id="mix"></div></section>`}
+ else{while(S.gra.pts.length<12)S.gra.pts.push(pt());
+  const cell=(i,k,l)=>`<td><input data-p="gra.pts.${i}.${k}" type="number" inputmode="decimal" step="any" min="0" aria-label="แถว ${i+1} ${l}"></td>`;
+  h=`<section><div class="g">${inp('gra.inj','Injections')}${inp('gra.buf','Safety buffer (%)')}${inp('gra.et','Equil. time (min)')}${inp('gra.purge','Purge ต่อ line (mL)')}${inp('gra.rnd','ปัดขึ้นทีละ (mL)')}</div></section><section><h2>Gradient program</h2><p class="mut">กรอก %A %B %C ส่วน %D คำนวณให้ (100 − A − B − C) คิดแบบ linear</p><div class="scroll"><table class="gp"><tr><th>#</th><th>Time<br>(min)</th><th>Flow<br>(mL/min)</th><th>%A</th><th>%B</th><th>%C</th><th>%D</th></tr>${S.gra.pts.map((x,i)=>`<tr><td>${i+1}</td>${cell(i,'t','Time')}${cell(i,'flow','Flow')}${cell(i,'a','%A')}${cell(i,'b','%B')}${cell(i,'c','%C')}<td id="d${i}"></td></tr>`).join('')}</table></div><p><button id="add">เพิ่มแถว</button> <button id="del">ลบแถวสุดท้าย</button></p></section><section><h2>ปริมาณ Solvent</h2><div id="tot"></div></section>`}
+ app.innerHTML=h;app.querySelectorAll('[data-p]').forEach(e=>e.value=get(e.dataset.p));
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===S.tab));out()}
+function out(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}const tot=document.getElementById('tot');
+ if(S.tab==='iso'){let e=0,p=0,bad=0;isoCalc(S.iso).forEach((r,i)=>{const el=document.getElementById('r'+i);if(!r){el.textContent='';return}
+   if(r.err){bad++;el.innerHTML=`<span class="err">${r.err}</span>`;return}e+=r.exact;p+=r.prep;el.innerHTML=`เตรียม <b>${f(r.prep)}</b> mL <span class="mut">ใช้จริง ${f(r.exact)} mL</span>`});
+  tot.innerHTML=bad?'<span class="err">ยังไม่แสดงยอดรวม แก้แถวที่เตือนก่อน</span>':`<div class="res">รวมเตรียม <b>${f(p)}</b> mL <span class="mut">ใช้จริง ${f(e)} mL</span></div>`;
+  const m=S.iso.mix,pc=['a','b','c','d'].map(k=>num(m[k])),s=pc.reduce((a,b)=>a+b);
+  document.getElementById('mix').innerHTML=!(num(m.v)>0)?'':Math.abs(s-100)>.01||pc.some(v=>v<0)?`<span class="err">% รวมต้องเท่ากับ 100 (ตอนนี้ ${s})</span>`:pc.map((v,k)=>v?`${'ABCD'[k]} <b>${f(m.v*v/100)}</b> mL `:'').join('')}
+ else{S.gra.pts.forEach((x,i)=>{const d=document.getElementById('d'+i),v=Math.round((100-num(x.a)-num(x.b)-num(x.c))*100)/100;d.textContent=[x.t,x.flow,x.a,x.b,x.c].every(q=>q==='')?'':v;d.className=v<0?'err':''});const r=graCalc(S.gra);tot.innerHTML=r.err?`<span class="err">${r.err}</span>`:'<table><tr><th>Solvent</th><th>ต่อ 1 run</th><th>ใช้จริง</th><th>เตรียม (mL)</th></tr>'+r.sol.map((s,k)=>`<tr><td>${'ABCD'[k]}</td><td>${f(s.run,2)}</td><td>${f(s.exact)}</td><td><b>${f(s.prep)}</b></td></tr>`).join('')+'</table>'}}
+const app=document.getElementById('app');
+app.addEventListener('input',e=>{const k=e.target.dataset.p.split('.'),l=k.pop();get(k.join('.'))[l]=e.target.value;out()});
+document.addEventListener('click',e=>{const t=e.target;if(t.dataset.t)S.tab=t.dataset.t;else if(t.id==='add')S.tab==='iso'?S.iso.rows.push(row('')):S.gra.pts.push(pt());else if(t.id==='del'){if(S.gra.pts.length>2)S.gra.pts.pop()}else if(t.id==='reset'){if(t.dataset.ok){S=fresh();delete t.dataset.ok;t.textContent='ล้างข้อมูลทั้งหมด'}else{t.dataset.ok=1;t.textContent='กดอีกครั้งเพื่อยืนยันการล้าง';return}}else return;render()});
+render();
+if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');
+</script></body></html>
